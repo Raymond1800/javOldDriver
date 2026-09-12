@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         JAV老司机
 // @namespace    https://sleazyfork.org/zh-CN/users/25794
-// @version      3.20.0 R
+// @version      3.20.2 R
 // @supportURL   https://sleazyfork.org/zh-CN/scripts/25781/feedback
 // @source       https://github.com/hobbyfang/javOldDriver
 // @description  JAV老司机神器,支持各Jav老司机站点。拥有高效浏览Jav的页面排版，JAV高清预览大图，JAV列表无限滚动自动加载，合成“挊”的自动获取JAV磁链接，一键自动115离线下载。。。。没时间解释了，快上车！
@@ -38,6 +38,7 @@
 
 // javdb有各资源排行榜，但部分需付费  javdb.com
 // @include      *://*javdb*.com/*
+// @include      *://javdb.com/*
 
 // @include      *://*javstore.*/*
 // @include      *://*avmoo.*/*
@@ -80,6 +81,10 @@
 
 // 已知问题：javlib加了Cloudflare防御，目前更新版本利用新网址列表功能已经复活8成以上，代价是2秒左右刷新一个列表的番号。目前只能这样了。
 //          如有更优方案，可留言反馈。另外blogjav站已经能访问了，但新番号基本无预览图了，就做一个备用预览大图源吧。
+//          javdb.com 影片详情页现已强制登录，未登录会被跳到 /login，详情页115/磁链增强在登录后才生效。
+
+// v3.20.2  修复javdb详情页115离线按钮不出现：磁链操作区从 .buttons.column 改成 .buttons，并在磁链列表动态刷新后补插按钮。
+// v3.20.1  修复javdb.com列表页增强失效：详情页判断把空jQuery对象当true导致列表页抛错中断；放宽movie-list选择器；独立排序工具条；更新javdb默认域名；修复磁链列表选择器。
 
 // v3.8.9  优化预览图加载顺序，优化预览图加载问题。
 // v3.8.8  修复javlib加了Cloudflare防御导致列表功能失效问题。
@@ -138,12 +143,51 @@
 (function () {
     'use strict';
     const EMPTY_IMAGE_DATA = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAAB4CAMAAABsOSjPAAAAn1BMVEUAAAD/lgD/x3f/zoj/nRH/3Kr/+e7/sD//68z/1Zj/qzP/skT/uVX/9eX/pCL/oh3/wGb/8d3/4LL/5Lv/2aL/tUv/kAD/0o//9uj/v2L/mQn//vv//Pf/rjf/+vL/1pn/2pT/mAX/kwD/+/X/9OH/4rb/qzD/qSX/mAH/6sn/6cL/26f/y4D/nxr/vV7/uU//wnH/7tb/1YX/wEL/nypWdfcGAAAAAXRSTlMAQObYZgAABOdJREFUeNrs2F1TgkAYhmGeRMRWLbDlS5BAUPysqf7/b6sYt600dQ8a3nW4T3Teo2uWHRYw2tquMOiU5mhDl64ADR36jdZhsVv0X7XoFn2iFt2iT9Si/wG93AxY73Q8fLAooW2GizI7MRm0j4tLCiJoBTPyN4sE2s6h0o4EmkMprySAXmaK6CcC6A0UG1nNowdQLFo2j2aQmTxMKpyrbB7dk5rd54VfLXAmlxI6NOqKrUZocygOG43QXEycSB90KCZTUx90Mvk6bvRBV+P95F6jPY1RUQ9SrW55uPOdqR3id3kUEUYDkZkdmu8da731KrLoI3mPxkfDV486Ovthrps800aPUrs7l2ZR6uV00XPrc2GZMMtWC7Lo26Aez7gwyyxGFJ0MxWHOhVlmlW7pugE1dL03hPpl/y/wA2KfxX6gk++62cSoixkShxba9fuywjgsfgKwHZNCHyuYfVtvjjqfOHqdSWHMsG8XU0Z3I6Av98ZXi5vOR5uNQxDtVoBQzzhk+f63Sw+9juQenjKiz9Pj/oNsnQ4qYeNpZ0H1JYBBsWzVPPoZim2L5tElFOsRuOXFc6iVEkAbXSiVTCigjRAKmTaNE/G9nfNtbRsGwnjudBKW5Gk2ZtCtsJcb7N2+/5ebHv1JXROEkkFxih6IkSr57ufrnaQ2Ia93UP/4c5pt3Ar16dvfE509XpT/Hb62FX593852YHp9+dLWz3MfTfc686cQbmpAD+iGBvSAbmhAD+iGBvSAbmhAD+iGBvSAbuhjoDdKErYPmDSBttISWRvzhJI899m1tDShFRW5B6AnomBqSzXn3fWWANPchDbMMxF74segq3khf/h3X3g3b+Ek02V3aUFX+2QuD2l9e6vFH35VimjaQaPTr7mVHtW+XB6TAXRO5uVgRP8fNPdCM81WyCsp0dOeiBaDGY4o28GgqB00C7l8s5RhHx8iUFK4BW0dkdMpoyY493E4TJ5ydFUgCoFUL/RMQkViriXKGKgIS26pN2ht4a1Az7WkpZg5FuIGs8XBlrocp2uC59LNsv3QlO/2uH9DgwEINws7kmSdWWqZAE7jQRSMlGGPJULzgnv0EVqn1W9B6WP2CqcuuaJkZioOSN8BHVZHHoZtZIELXEL8cQ7JQrIiVXgPfXGYBCOeJKWGOmYEoANHpUBbuPKANrUFCy6aVWkJNdIPzYBzIArx4hBPQJucDj72HYVdduThtMXQpsjF4SVX0RFaJ9LqJLl0FTqatQgDPNdlowNaXyPtk5EKyPl2kzyuggdBytj96pGjKiTLFdqRugFt3kFzju+a/Sm0MnTOvP5IAzVlAeotxF6YLlYigaDAHfh8gpw8rhU6Q0U5pIdGKekMvd2ABqCCWcYMC9S5ACAxVS38diEaR1kqBwoGcImvrAAbUC7J2ny/eVtAgw1yZUjfgjZCZXE3lOUL9BxdrVIdNKEnKuIYX1egLZy4sphMBq0ggAB13bprOCu1zwsWCqORHmiXM8hSn9HCZ/aspdC000Nx1npZGVXFKl0AwmwvVuU5a4lcXgOqlLqy8ARUZnUcgnjXMdcjiI4ty7q4W9kWHjXx2oDul+rdiU/yR4C28SV9B5SzQJtr0nfoLNDlIOFNz9zTQKfi031TzwN9hwb0gG5oQA/oDxR9iq80ehI9PfQT6amhh4Y+k/4BYXA+w/0JM4sAAAAASUVORK5CYII=';
-    const JAVDB_ITEM_SELECTOR = '.movie-list.v.cols-4.vcols-8 .item, .movie-list.v.cols-4.vcols-5 .item, .movie-list.h.cols-4.vcols-8 .item, .movie-list.h.cols-4.vcols-5 .item';
+    const JAVDB_ITEM_SELECTOR = '.movie-list .item';
     const BTSOW_DOMAIN = 'btsow.motorcycles';
-    const JAVDB_DOMAIN = 'javdb368.com';
+    const JAVDB_DOMAIN = 'javdb.com';
     const TORRENTKITTY_DOMAIN = 'www.torrentkitty.one';
     const MMTV_DOMAIN = '7mmtv.sx';
     const JAVLIB_DOMAIN = 'r86m.com';
+
+    function isJavDbPage() {
+        return /javdb/i.test(location.hostname) || /JavDB/i.test(document.title);
+    }
+
+    function parseJavDbScoreText(text) {
+        const nums = String(text || '').match(/-?(?:\d+(?:\.\d*)?|\.\d+)/g);
+        return {
+            score: nums && nums[0] ? nums[0] : '0',
+            usernum: nums && nums[1] ? nums[1] : '0'
+        };
+    }
+
+    function getJavDbAvid() {
+        const copy = document.querySelector('a.button.is-white.copy-to-clipboard, a.copy-to-clipboard');
+        if (copy && copy.dataset.clipboardText) return copy.dataset.clipboardText.trim();
+        const strong = document.querySelector('h2.title.is-4 strong');
+        if (strong && strong.textContent.trim()) return strong.textContent.trim();
+        const val = document.querySelector('.panel-block.first-block .value');
+        if (val) return val.textContent.replace(/\s+/g, '');
+        return '';
+    }
+
+    function enhanceJavDbMagnets() {
+        const mag_array = $('#magnets-content .item, div.magnet-links .item');
+        mag_array.each(function () {
+            const magEle = this;
+            if ($(magEle).find('.nong-offline-download').length) return;
+            const magnetLink = $(magEle).find("a[href^='magnet:']")[0];
+            if (!magnetLink || !magnetLink.href) return;
+            const magnetUrl = magnetLink.href;
+            magEle.setAttribute('maglink', magnetUrl);
+            const $btnHost = $(magEle).find('.buttons').first();
+            const $btn = $('<button class="button is-info is-small nong-offline-download" type="button">&nbsp;115离线&nbsp;</button>');
+            $btn.attr('href', magnetUrl);
+            $btn.on('click', thirdparty.nong.magnet_table.handle_event);
+            ($btnHost.length ? $btnHost : $(magEle)).append($btn);
+        });
+    }
 
     // 115用户ID
     let jav_userID = GM_getValue('jav_user_id', 0);
@@ -2002,7 +2046,7 @@
         }
 
         static javDBScript() {
-            if ((/(JavDB)/g).test(document.title)) {
+            if (isJavDbPage()) {
                 if ($('.app-desktop-banner').length) $('.app-desktop-banner').remove();
                 if ($('.modal.is-active.over18-modal').length) $('.modal.is-active.over18-modal').remove();
 
@@ -2017,16 +2061,17 @@
                 // 瀑布流脚本
                 thirdparty.waterfallScrollInit();
 
-                // 非小封面列表
-                if (!$("#waterfall").hasClass("v cols-4 vcols-8")) {
-                    // 如果没有，加入tabs元素
-                    if (!$(".tabs.is-boxed").length) {
-                        $("#waterfall").before(`<div class="tabs is-boxed" style="justify-content: flex-end;"></div>`);
+                // 非小封面列表。hasClass('a b') 会按单个 class 名查找，永远匹配不到。
+                const isSmallCoverGrid = $("#waterfall").is(".v.vcols-8");
+                if ($("#waterfall").length && !isSmallCoverGrid) {
+                    // 独立工具条，避免插入站点原有 .tabs.is-boxed 后被原生样式吃掉
+                    if (!$("#hobby-javdb-toolbar").length) {
+                        $("#waterfall").before(`<div id="hobby-javdb-toolbar" class="tabs is-boxed" style="justify-content: flex-end;"></div>`);
                     }
                     // 加入一个锚点
-                    $(".tabs.is-boxed").before(`<a name="maodian" style="position: relative;top: -60px;"></a>`);
+                    $("#hobby-javdb-toolbar").before(`<a name="maodian" style="position: relative;top: -60px;"></a>`);
                     // 加入排序与过滤功能
-                    $('.tabs.is-boxed').append(`
+                    $('#hobby-javdb-toolbar').append(`
                         <div style="display: flex;">
                             <div class="is-active" style="border: 1px solid #3273dc;">
                                 <a id="javtopusernum" href="#maodian" style="background-color: white;color: #3273dc;font-weight: bold;">
@@ -2094,15 +2139,16 @@
                             });
                         }
                     });
+                }
 
-
-                    if ($("div.video-detail")) {
-                        var AVID = $("a.button.is-white.copy-to-clipboard")[0].dataset.clipboardText;
-                        Common.addBrowseJavidCache(AVID);
+                    if ($("div.video-detail").length) {
+                        var AVID = getJavDbAvid();
+                        if (AVID) Common.addBrowseJavidCache(AVID);
                         //去除广告
                         $("div.top-meta").remove();
 
                         //查找115是否有此番号
+                        if (AVID) {
                         Common.search115Data(AVID, (BOOLEAN_TYPE, playUrl, pc) => {
                             if (BOOLEAN_TYPE) {
                             let $imgObj = $("img.video-cover");
@@ -2118,22 +2164,18 @@
                             }
                             console.log("番号输出:" + AVID);
                         });
+                        }
 
-                        let mag_array = $("div.magnet-links .item");
-                        for (var i = 0; i < mag_array.length; i++) {
-                            let magEle = mag_array[i];
-                            let magnetUrl = $(magEle).find("a")[0].href;
-                            // console.log("磁链输出:" + magnetUrl);
-                            $(magEle).find(".buttons.column").append(`<button class=\"button is-info is-small nong-offline-download\" href=\"${magnetUrl}\" type=\"button\">&nbsp;115离线&nbsp;</button>`);
-                            $(magEle).find(".nong-offline-download")[0].addEventListener(
-                                "click",
-                                thirdparty.nong.magnet_table.handle_event,
-                                false
-                            );
+                        enhanceJavDbMagnets();
+                        const magnetRoot = document.querySelector('#magnets-content, div.magnet-links, #magnets');
+                        if (magnetRoot) {
+                            let magnetTimer = 0;
+                            new MutationObserver(() => {
+                                clearTimeout(magnetTimer);
+                                magnetTimer = setTimeout(enhanceJavDbMagnets, 80);
+                            }).observe(magnetRoot, { childList: true, subtree: true });
                         }
                     }
-
-                }
             }
         }
 
@@ -2535,8 +2577,10 @@
                 }
 
                 // javdb列表内容排版处理
-                if ((/(JavDB)/g).test(document.title) && elems) {
+                if (isJavDbPage() && elems && elems.length) {
                     elems.toArray().forEach(e => {
+                        if ($(e).data("hobbyEnhanced")) return;
+                        $(e).data("hobbyEnhanced", 1);
                         //移除新种标签
                         $(e).find(".tags.has-addons span:not(.tag.is-success,.tag.is-warning)").remove();
                         if ($(e).find(".tag.is-warning").length) {
@@ -2545,10 +2589,14 @@
                         let $div = $(e).find(".tags.has-addons").eq(0);
                         let avid = $(e).find(".video-title strong").text();
 
+                        if (!$div.length) {
+                            $(e).find("a.box").append(`<div class="tags has-addons"></div>`);
+                            $div = $(e).find(".tags.has-addons").eq(0);
+                        }
                         if (!$div.children().length) {
                             $div.append(`<span class="tag is-success" style="background-color:#fff;">.</span>`);
                         }
-                        if (!$("#waterfall").hasClass("v cols-4 vcols-8")) {
+                        if (!$("#waterfall").is(".v.vcols-8")) {
                             $div.append(`
                                         <a title="可忽略" href="https://${GM_getValue('avsox_url')}/cn/search/${avid}" target="_blank">
                                             <span class="tag hobby" style="margin-right: 5px;background-color:#bf9be6;display:none;">avsox</span>
@@ -2578,8 +2626,9 @@
                             $div.append(Common.javstoreLinkMousedown($b, avid));
 
                             // 提取评分数、评分人数
-                            $(e).attr("score", $(e).find('.score>span').text().match(/-?(?:\d+(?:\.\d*)?|\.\d+)/g)[0]);
-                            $(e).attr("usernum", $(e).find('.score>span').text().match(/-?(?:\d+(?:\.\d*)?|\.\d+)/g)[1]);
+                            const scoreInfo = parseJavDbScoreText($(e).find('.score>span,.score .value,.score').first().text());
+                            $(e).attr("score", scoreInfo.score);
+                            $(e).attr("usernum", scoreInfo.usernum);
                             // 已阅番号标色
                             if (Common.browseJavidHasCache(avid)) $(e).find(".video-title,.score").css("background-color", "#ffe7d3");
                         }
@@ -2587,6 +2636,14 @@
                 }
 
             });
+
+            if (isJavDbPage() && $(JAVDB_ITEM_SELECTOR).length) {
+                try {
+                    w._4func($(JAVDB_ITEM_SELECTOR));
+                } catch (e) {
+                    console.error('javdb list enhance', e);
+                }
+            }
 
             if ((/(JavBus|AVMOO|AVSOX)/g).test(document.title) || $("footer:contains('JavBus')").length) {
                 // javbus.com、avmo.pw、avso.pw 样式
@@ -2649,6 +2706,7 @@
                     cont.append(elems);
                 };
                 this._3func = (elems) => { };
+                this._4func = (elems) => { };
                 if ($(this.selector.item).length) {
                     // 开启关闭瀑布流判断
                     if (waterfallScrollStatus > 0) {
@@ -2691,9 +2749,10 @@
                                     link.target = "_blank";
                                 }
                             }
-                            // javdb列表 bug：一直有最后一页 console.log(`1 ${url}`);console.log(`2 ${nextURL}`);
-                            if ($(JAVDB_ITEM_SELECTOR).length && (this._count !== 0) && url === nextURL) {
-                                if ($(`#waterfall>div>a[href="${$(elems[0]).find('a.box')[0].attr('href')}"]`).length > 0) {
+                            // javdb列表 bug：一直有最后一页
+                            if (isJavDbPage() && $(JAVDB_ITEM_SELECTOR).length && (this._count !== 0) && url === nextURL) {
+                                const firstBoxHref = $(elems[0]).find('a.box').attr('href');
+                                if (firstBoxHref && $(`#waterfall>div>a[href="${firstBoxHref}"]`).length > 0) {
                                     nextURL = undefined;
                                     elems = [];
                                 }
@@ -2893,7 +2952,7 @@
                             thirdparty.nong.search_engines.full_url = result.finalUrl;
                             let doc = Common.parsetext(result.responseText);
                             let a = $(doc).find(`.box .video-title:contains('${kw.toUpperCase().replace("+", "-")}')`);
-                            if (a) {
+                            if (a.length) {
                                 let url = a[0].parentElement.href.replace(location.origin, 'https://' + [GM_getValue('javdb_url')]);
                                 if(url.indexOf("http") < 0) {
                                     url = 'https://' + [GM_getValue('javdb_url')] + url;
@@ -2907,12 +2966,15 @@
                             Common.request(url).then(result => {
                                 thirdparty.nong.search_engines.full_url = result.finalUrl;
                                 let doc = Common.parsetext(result.responseText);
-                                let t = $(doc).find('#magnets-content .item');
-                                if (t) {
+                                let t = $(doc).find('#magnets-content .item, .magnet-links .item');
+                                if (t.length) {
                                     for (let elem of t) {
+                                        const nameEl = elem.querySelector(".magnet-name .name") || elem.querySelector(".magnet-name span") || elem.querySelector(".magnet-name");
+                                        const linkEl = elem.querySelector(".magnet-name a[href^='magnet:']") || elem.querySelector("a[href^='magnet:']") || elem.querySelector(".magnet-name a");
+                                        if (!linkEl) continue;
                                         data.push({
-                                            "title": elem.querySelector(".magnet-name span:nth-child(1)").textContent,
-                                            "maglink": elem.querySelector(".magnet-name a:nth-child(1)").href,
+                                            "title": nameEl ? nameEl.textContent : "",
+                                            "maglink": linkEl.href,
                                             "size": elem.querySelector(".magnet-name .meta") ? elem.querySelector(".magnet-name .meta").textContent : "",
                                             "src": result.finalUrl,
                                         });
