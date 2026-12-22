@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         JAV老司机
 // @namespace    https://sleazyfork.org/zh-CN/users/25794
-// @version      3.20.2 R
+// @version      3.20.4
 // @supportURL   https://sleazyfork.org/zh-CN/scripts/25781/feedback
 // @source       https://github.com/hobbyfang/javOldDriver
 // @description  JAV老司机神器,支持各Jav老司机站点。拥有高效浏览Jav的页面排版，JAV高清预览大图，JAV列表无限滚动自动加载，合成“挊”的自动获取JAV磁链接，一键自动115离线下载。。。。没时间解释了，快上车！
@@ -83,6 +83,8 @@
 //          如有更优方案，可留言反馈。另外blogjav站已经能访问了，但新番号基本无预览图了，就做一个备用预览大图源吧。
 //          javdb.com 影片详情页现已强制登录，未登录会被跳到 /login，详情页115/磁链增强在登录后才生效。
 
+// v3.20.4  修复javdb详情页 LTX 磁链没有115离线按钮：这类条目是 ed2k 链接，按完整链接提交离线任务。
+// v3.20.3  修复javdb首页「收起到下次更新」无效：每周推荐也是 movie-list，不再改它的 id，也不再把它的卡片并进底部主列表。
 // v3.20.2  修复javdb详情页115离线按钮不出现：磁链操作区从 .buttons.column 改成 .buttons，并在磁链列表动态刷新后补插按钮。
 // v3.20.1  修复javdb.com列表页增强失效：详情页判断把空jQuery对象当true导致列表页抛错中断；放宽movie-list选择器；独立排序工具条；更新javdb默认域名；修复磁链列表选择器。
 
@@ -162,6 +164,27 @@
         };
     }
 
+    // 首页「每周推荐」同样是 .movie-list，收起按钮用 data-container-id 找它。
+    // 改掉这个 id，或把里面的卡片并进主列表，点击会失效，底部还会再出现一遍。
+    function isJavDbSideListItem(el) {
+        if (!el || !el.closest) return false;
+        const doc = el.ownerDocument || document;
+        if (el.closest('#recommend-container')) return true;
+        let node = el.parentElement;
+        while (node && node !== doc.body && node !== doc.documentElement) {
+            if (node.id && doc.querySelector('[data-container-id="' + node.id + '"]')) return true;
+            node = node.parentElement;
+        }
+        return false;
+    }
+
+    function javdbMainItems(root) {
+        const scope = root ? $(root) : $(document);
+        return scope.find(JAVDB_ITEM_SELECTOR).filter(function () {
+            return !isJavDbSideListItem(this);
+        });
+    }
+
     function getJavDbAvid() {
         const copy = document.querySelector('a.button.is-white.copy-to-clipboard, a.copy-to-clipboard');
         if (copy && copy.dataset.clipboardText) return copy.dataset.clipboardText.trim();
@@ -172,14 +195,30 @@
         return '';
     }
 
+    function javdbResourceLink(item) {
+        const links = item.querySelectorAll('a[href]');
+        for (let i = 0; i < links.length; i++) {
+            const href = links[i].getAttribute('href') || '';
+            if (/^(magnet:|ed2k:)/i.test(href)) return href;
+        }
+        return '';
+    }
+
+    // 磁力链接只保留 xt=urn:btih，115 不需要后面的文件名和 tracker。
+    // ed2k 必须整段提交，截成 60 字符后任务会失败。
+    function normalize115TaskUrl(url) {
+        const link = String(url || '');
+        if (/^ed2k:/i.test(link)) return link;
+        return link.substr(0, 60);
+    }
+
     function enhanceJavDbMagnets() {
         const mag_array = $('#magnets-content .item, div.magnet-links .item');
         mag_array.each(function () {
             const magEle = this;
             if ($(magEle).find('.nong-offline-download').length) return;
-            const magnetLink = $(magEle).find("a[href^='magnet:']")[0];
-            if (!magnetLink || !magnetLink.href) return;
-            const magnetUrl = magnetLink.href;
+            const magnetUrl = javdbResourceLink(magEle);
+            if (!magnetUrl) return;
             magEle.setAttribute('maglink', magnetUrl);
             const $btnHost = $(magEle).find('.buttons').first();
             const $btn = $('<button class="button is-info is-small nong-offline-download" type="button">&nbsp;115离线&nbsp;</button>');
@@ -2094,7 +2133,7 @@
                     `);
 
                     $('#javtopscore').click(() => {
-                        let div_array = $(JAVDB_ITEM_SELECTOR);
+                        let div_array = javdbMainItems();
                         div_array.sort((a, b) => {
                             let a_score = parseFloat($(a).attr("score"));
                             let b_score = parseFloat($(b).attr("score"));
@@ -2113,7 +2152,7 @@
                     });
 
                     $('#javtopusernum').click(() => {
-                        let div_array = $(JAVDB_ITEM_SELECTOR);
+                        let div_array = javdbMainItems();
                         div_array.sort((a, b) => {
                             let a_score = parseFloat($(a).attr("usernum"));
                             let b_score = parseFloat($(b).attr("usernum"));
@@ -2134,7 +2173,7 @@
                     $('#offusernum').change(() => {
                         let offusernum = $('#offusernum').val();
                         if (offusernum) {
-                            $(JAVDB_ITEM_SELECTOR).toArray().forEach(e => {
+                            javdbMainItems().toArray().forEach(e => {
                                 parseInt($(e).attr("usernum")) < parseInt(offusernum) ? $(e).hide() : $(e).show();
                             });
                         }
@@ -2361,15 +2400,16 @@
                 });
             }
 
-            // javdb
-            var $pages4 = $(JAVDB_ITEM_SELECTOR);
+            // javdb。跳过首页可收起的推荐区，只给主列表挂瀑布流。
+            var $pages4 = javdbMainItems();
             if ($pages4.length) {
                 GM_addStyle(`
                             .container {max-width: inherit !important;}
                             .tags{display: block !important;}
                             .tag.hobby{display: block;float: right;color: #fff;line-height: 2em;}
                         `);
-                $pages4[0].parentElement.id = "waterfall";
+                const javdbList = $pages4[0].closest('.movie-list');
+                if (javdbList && !isJavDbSideListItem($pages4[0])) javdbList.id = 'waterfall';
                 w = new thirdparty.waterfall({
                     next: '.pagination .pagination-next',
                     item: JAVDB_ITEM_SELECTOR,
@@ -2637,9 +2677,9 @@
 
             });
 
-            if (isJavDbPage() && $(JAVDB_ITEM_SELECTOR).length) {
+            if (isJavDbPage() && javdbMainItems().length) {
                 try {
-                    w._4func($(JAVDB_ITEM_SELECTOR));
+                    w._4func(javdbMainItems());
                 } catch (e) {
                     console.error('javdb list enhance', e);
                 }
@@ -2742,7 +2782,7 @@
                         if(status < 300){
                             let href = $doc.find(this.selector.next).attr('href');
                             nextURL = href ? this.getNextURL(href) : undefined;
-                            elems = $doc.find(this.selector.item);
+                            elems = isJavDbPage() ? javdbMainItems(doc) : $doc.find(this.selector.item);
                             for (const elem of elems) {
                                 const links = elem.getElementsByTagName('a');
                                 for (const link of links) {
@@ -2750,7 +2790,7 @@
                                 }
                             }
                             // javdb列表 bug：一直有最后一页
-                            if (isJavDbPage() && $(JAVDB_ITEM_SELECTOR).length && (this._count !== 0) && url === nextURL) {
+                            if (isJavDbPage() && javdbMainItems().length && (this._count !== 0) && url === nextURL) {
                                 const firstBoxHref = $(elems[0]).find('a.box').attr('href');
                                 if (firstBoxHref && $(`#waterfall>div>a[href="${firstBoxHref}"]`).length > 0) {
                                     nextURL = undefined;
@@ -3347,7 +3387,7 @@
                         event.preventDefault(); //阻止跳转
                     }
                     else if ($(event.target).hasClass("nong-offline-download")) {
-                        maglink = maglink.substr(0, 60);
+                        maglink = normalize115TaskUrl(maglink);
                         GM_setValue('magnet', maglink);
                         //获取115 token接口
                         let promise = Common.request('http://115.com/?ct=offline&ac=space&_=' + new Date().getTime());
