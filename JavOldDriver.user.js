@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         JAV老司机
 // @namespace    https://sleazyfork.org/zh-CN/users/25794
-// @version      3.20.4
+// @version      3.20.6
 // @supportURL   https://sleazyfork.org/zh-CN/scripts/25781/feedback
 // @source       https://github.com/hobbyfang/javOldDriver
 // @description  JAV老司机神器,支持各Jav老司机站点。拥有高效浏览Jav的页面排版，JAV高清预览大图，JAV列表无限滚动自动加载，合成“挊”的自动获取JAV磁链接，一键自动115离线下载。。。。没时间解释了，快上车！
@@ -83,6 +83,8 @@
 //          如有更优方案，可留言反馈。另外blogjav站已经能访问了，但新番号基本无预览图了，就做一个备用预览大图源吧。
 //          javdb.com 影片详情页现已强制登录，未登录会被跳到 /login，详情页115/磁链增强在登录后才生效。
 
+// v3.20.6  继续修复FC2在线播放按钮：补充FC2PPV-1234567这种文件名写法的搜索。
+// v3.20.5  修复FC2影片没有115在线播放按钮：javdb的FC2番号是FC2-1234567，115文件名多为FC2-PPV-1234567，按数字兼容各种写法。
 // v3.20.4  修复javdb详情页 LTX 磁链没有115离线按钮：这类条目是 ed2k 链接，按完整链接提交离线任务。
 // v3.20.3  修复javdb首页「收起到下次更新」无效：每周推荐也是 movie-list，不再改它的 id，也不再把它的卡片并进底部主列表。
 // v3.20.2  修复javdb详情页115离线按钮不出现：磁链操作区从 .buttons.column 改成 .buttons，并在磁链列表动态刷新后补插按钮。
@@ -1056,40 +1058,91 @@
             });
         }
         /**
+         * 识别FC2番号，并生成兼容各种文件名的匹配正则。
+         * javdb的FC2番号是 FC2-1234567，115里的文件名通常是 FC2-PPV-1234567 或 FC2PPV1234567。
+         * @param {string} javId 番号
+         * @returns {Object|null}  { num, pattern } 或 null
+         */
+        static getFc2SearchInfo(javId) {
+            const match = String(javId || '').trim().match(/^FC2(?:[\s._-]*PPV)?[\s._-]*(\d+)$/i);
+            if (!match) return null;
+            const num = match[1].replace(/^0+(?=\d)/, ''); // 去掉开头多余的0
+            return {
+                num: num,
+                pattern: `FC2[\\s._-]*(?:PPV[\\s._-]*)?0*${num}(?!\\d)`
+            };
+        }
+        /**
          * 查询115网盘是否拥有番号
          * @param {string} javId 番号
          * @param {Function} callback 回调函数
          */
         static search115Data(javId, callback) {
             //异步请求搜索115番号 //115查询
-            let javId2 = javId.replace(/(-)/g, ""); //把番号-去除，例如ABC-123 =》 ABC123
-            let javId3 = javId.replace(/(-)/g, "00"); //把番号-替换为00，例如CCVR-065 =》 CCVR00065
-            let javId4 = javId.replace(/(-)/g, "-0"); //把番号-替换为-0，例如DSVR-584 =》 DSVR-0584
-            let javId5 = javId.replace(/(-0)/g, "-"); //把番号-替换为-0，例如VRKM-01057 =》 VRKM-1057
-            let javId6 = javId.replace(/(-)/g, "0"); //把番号-替换为0，例如VRKM-1192 =》 VRKM01192
-            let javId_Key = javId.replace(/(-)/g, "+"); //把番号-替换为+，例如VRKM-1192 =》 VRKM+1192
+            const fc2 = Common.getFc2SearchInfo(javId);
+            let searchVar;
+            let javId_Key;
+            if (fc2) {
+                // FC2番号按数字匹配，兼容FC2-1234567 / FC2-PPV-1234567 / FC2PPV-1234567 / FC2PPV1234567等文件名
+                searchVar = fc2.pattern;
+                javId_Key = `FC2+${fc2.num}`;
+            } else {
+                let javId2 = javId.replace(/(-)/g, ""); //把番号-去除，例如ABC-123 =》 ABC123
+                let javId3 = javId.replace(/(-)/g, "00"); //把番号-替换为00，例如CCVR-065 =》 CCVR00065
+                let javId4 = javId.replace(/(-)/g, "-0"); //把番号-替换为-0，例如DSVR-584 =》 DSVR-0584
+                let javId5 = javId.replace(/(-0)/g, "-"); //把番号-替换为-0，例如VRKM-01057 =》 VRKM-1057
+                let javId6 = javId.replace(/(-)/g, "0"); //把番号-替换为0，例如VRKM-1192 =》 VRKM01192
+                javId_Key = javId.replace(/(-)/g, "+"); //把番号-替换为+，例如VRKM-1192 =》 VRKM+1192
 
-            //保存查询关键词参数
-            GM_setValue("115_search_var", `${javId}|${javId2}|${javId3}|${javId4}|${javId5}|${javId6}`);
-            let promise1 = Common.request(`https://webapi.115.com/files/search?search_value=${javId_Key}&format=json&limit=100`,"",3000);
-            promise1.then((result) => {
-                if(result.loadstuts){
-                    let resultJson = JSON.parse(result.responseText);
-                    if (resultJson.count > 0) {
-                        let pickcode = '';
-                        let reg = new RegExp(GM_getValue("115_search_var"), "gi");
-                        for (let i = 0; i < resultJson.data.length; i++) {
-                            let row = resultJson.data[i];
-                            if (row.play_long && (row.n.search(reg) >= 0)) { //iv vdi ico play_long
-                                pickcode = row.pc;
-                                callback(true, `https://115vod.com/?pickcode=${pickcode}`, pickcode);
-                                return;
-                            }
-                        }
+                //保存查询关键词参数
+                searchVar = `${javId}|${javId2}|${javId3}|${javId4}|${javId5}|${javId6}`;
+            }
+            GM_setValue("115_search_var", searchVar);
+
+            const searchUrl = (keyword) => `https://webapi.115.com/files/search?search_value=${keyword}&format=json&limit=100`;
+            const findPickcode = (result) => {
+                if (!result || !result.loadstuts) return '';
+                let resultJson;
+                try {
+                    resultJson = JSON.parse(result.responseText);
+                } catch (e) {
+                    return '';
+                }
+                if (!(resultJson.count > 0) || !resultJson.data) return '';
+                let reg = new RegExp(searchVar, "gi");
+                for (let i = 0; i < resultJson.data.length; i++) {
+                    let row = resultJson.data[i];
+                    if (row.play_long && (row.n.search(reg) >= 0)) { //iv vdi ico play_long
+                        return row.pc;
                     }
                 }
-                callback(false, null, null);
-            });
+                return '';
+            };
+            const done = (pickcode) => {
+                if (pickcode) callback(true, `https://115vod.com/?pickcode=${pickcode}`, pickcode);
+                else callback(false, null, null);
+            };
+
+            // FC2文件名有 FC2-123 / FC2-PPV-123 / FC2PPV-123 等多种写法，
+            // 逐一用对应关键词搜索，都没命中时再只搜数字，最后按文件名正则筛选。
+            const keywords = fc2
+                ? [`FC2+${fc2.num}`, `FC2PPV+${fc2.num}`, `${fc2.num}`]
+                : [javId_Key];
+            const tryKeyword = (index) => {
+                if (index >= keywords.length) {
+                    done('');
+                    return;
+                }
+                Common.request(searchUrl(keywords[index]), "", 3000).then((result) => {
+                    let pickcode = findPickcode(result);
+                    if (pickcode) {
+                        done(pickcode);
+                        return;
+                    }
+                    tryKeyword(index + 1);
+                });
+            };
+            tryKeyword(0);
         }
         /**
          * 查询夸克网盘是否拥有番号
@@ -1101,14 +1154,21 @@
             let javId2 = javId.replace(/(-)/g, " "); //把番号-去除，例如ABC-123 =》 ABC 123
             let javId3 = javId.replace(/(-)/g, "00"); //把番号-替换为00，例如CCVR-065 =》 CCVR00065
             let javId4 = javId.replace(/(-)/g, "-0"); //把番号-替换为-0，例如DSVR-584 =》 DSVR-0584
+            let searchVar = `${javId}|${javId2}|${javId3}|${javId4}`;
+            const fc2 = Common.getFc2SearchInfo(javId);
+            if (fc2) {
+                // FC2番号只搜数字，再用兼容PPV写法的正则筛选文件名
+                javId2 = fc2.num;
+                searchVar = fc2.pattern;
+            }
             //保存查询关键词参数
-            GM_setValue("quark_search_var", `${javId}|${javId2}|${javId3}|${javId4}`);
+            GM_setValue("quark_search_var", searchVar);
             let p1 = Common.request(`https://drive.quark.cn/1/clouddrive/file/search?pr=ucpro&fr=pc&q=${javId2}&_page=1&_size=50&_fetch_total=1&_sort=file_type:desc,updated_at:desc&_is_hl=1`,"",3000);
             return p1.then((result) => {
                 if(result.loadstuts){
                     let resultJson = JSON.parse(result.responseText);
                     if (resultJson.status == 200 && resultJson.metadata._count > 0) {
-                        let reg = new RegExp(GM_getValue("quark_search_var"), "gi");
+                        let reg = new RegExp(searchVar, "gi");
                         for (let i = 0; i < resultJson.data.list.length; i++) {
                             let row = resultJson.data.list[i];
                             if (row.duration && (row.file_name.search(reg) >= 0)) { //时长、文件名判断
